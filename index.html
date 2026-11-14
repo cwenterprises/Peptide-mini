@@ -470,7 +470,7 @@
 })();
 // Version check — bust stale CDN cache; never interferes with /reset token links
 (function(){
-  const APP_VERSION = 'v20261114-stack-builder';
+  const APP_VERSION = 'v20261114-vial-form-fix';
   // Skip entirely on /reset so token query param is never dropped
   if (location.pathname === '/reset') return;
   const stored = sessionStorage.getItem('app_version');
@@ -6248,11 +6248,6 @@ function stackToast(msg) {
   setTimeout(() => n.remove(), 6000);
 }
 
-function openStackBuilder(idOrNull) {
-  _stackView = { mode: 'builder', id: idOrNull };
-  renderStacks();
-}
-
 // ── Stack builder ─────────────────────────────────────────────────────────────
 const STACK_ROUTES = ['Subcutaneous', 'Intramuscular', 'Intranasal', 'Oral', 'Topical', 'Intravenous'];
 const DAY_PRESETS = { daily: [0, 1, 2, 3, 4, 5, 6], weekdays: [1, 2, 3, 4, 5], mwf: [1, 3, 5], monthu: [1, 4] };
@@ -6324,7 +6319,7 @@ function libraryEntry(name) {
 // Map whatever was typed or templated to the name the user already tracks, so vials,
 // prices, Log Dose and planner matching (all exact-name) line up. Library-only →
 // the library's name; unknown → as typed.
-function resolvePeptideName(name, userPeptides) {
+function canonicalPeptideName(name, userPeptides) {
   const typed = String(name || '').trim();
   const n = pepNorm(typed);
   const lib = libraryEntry(typed);
@@ -6370,7 +6365,7 @@ function openStackBuilder(idOrNull, template = null) {
   const weeksDefault = items => Math.max(0, ...items.map(i => libraryEntry(i.peptide)?.cycleLength ? parseCycleWeeks(libraryEntry(i.peptide).cycleLength) : 0)) || 8;
   _sb = src
     ? { id: st?.id || null, name: st ? st.name : t.name.split(' (')[0], weeks: src.weeks ?? null, template: st ? st.template : t.key,
-        items: src.items.map(i => sbItem({ ...i, peptide: resolvePeptideName(i.peptide, peptides) })) }
+        items: src.items.map(i => sbItem({ ...i, peptide: canonicalPeptideName(i.peptide, peptides) })) }
     : { id: null, name: '', weeks: 8, template: null, items: [sbItem()] };
   if (!src) _sb.weeks = weeksDefault(_sb.items) || 8;
   _sb.starting = false;
@@ -6382,7 +6377,7 @@ function openStackFromTemplate(key) { openStackBuilder(null, key); }
 function sbSet(i, field, value) {
   const it = _sb.items[i];
   if (field === 'peptide') {
-    const name = resolvePeptideName(value, App.getData().peptides);
+    const name = canonicalPeptideName(value, App.getData().peptides);
     const fresh = !it.peptide || pepNorm(it.peptide) !== pepNorm(name);
     it.peptide = name;
     if (fresh) { const d = libraryDefaults(name); it.route = d.route; it.unit = d.unit; if (it.dose === '' || it.dose == null) it.dose = d.dose; }
@@ -6653,7 +6648,7 @@ const pepKey = name => pepNorm(libraryEntry(name)?.name || name);
 
 function inStockNames(inventory, userPeptides) {
   return new Set((inventory || []).filter(i => i.category === 'Peptide' && Number(i.qty) > 0)
-    .map(i => pepKey(resolvePeptideName(i.name, userPeptides))));
+    .map(i => pepKey(canonicalPeptideName(i.name, userPeptides))));
 }
 
 function recommendStacks(templates, inStock) {
@@ -6675,7 +6670,7 @@ function suggestPartners(items, inStock, stacks) {
       if (present.has(key) || seen.has(key)) continue;
       const trial = [...named, { peptide: partner, route: 'Subcutaneous', dose: 1, unit: 'mg', days: [1], times: [] }];
       if (checkStack(trial, [], null).filter(c => c.level === 'severe').length > severeNow) continue;
-      seen.set(key, { peptide: resolvePeptideName(partner, App.getData().peptides), inStock: inStock.has(key), because: it.peptide });
+      seen.set(key, { peptide: canonicalPeptideName(partner, App.getData().peptides), inStock: inStock.has(key), because: it.peptide });
     }
   }
   return [...seen.values()].sort((a, b) => Number(b.inStock) - Number(a.inStock));
@@ -6717,7 +6712,7 @@ function recommendedStacksHtml() {
               <span class="badge ${have === total ? 'badge-done' : have ? 'badge-info' : 'badge-pending'}" style="white-space:nowrap;">In stock: ${have} of ${total}</span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-              ${t.items.map(i => `<span class="chip" style="font-size:12px;">${escHtml(resolvePeptideName(i.peptide, peptides))}</span>`).join('')}
+              ${t.items.map(i => `<span class="chip" style="font-size:12px;">${escHtml(canonicalPeptideName(i.peptide, peptides))}</span>`).join('')}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
               <span class="muted" style="font-size:11px;">From the ${escHtml(t.source)} library entry</span>

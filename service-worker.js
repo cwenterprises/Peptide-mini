@@ -1,5 +1,5 @@
-const CACHE_NAME = 'peptideos-v45';
-const APP_VERSION = 'v20261114-stack-builder';
+const CACHE_NAME = 'peptideos-v46';
+const APP_VERSION = 'v20261114-vial-form-fix';
 const SHELL_URLS = ['/', '/index.html', '/manifest.json', '/mini.svg'];
 const DB_NAME = 'peptideos_offline';
 const STORE_NAME = 'queue';

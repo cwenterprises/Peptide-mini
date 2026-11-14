@@ -255,17 +255,17 @@ check('Deactivate button turns the stack off', afterOff);
 
 // ── UI: builder, preview, templates ───────────────────────────────────────────
 const names = await page.evaluate(() => ({
-  spaced: resolvePeptideName('bpc 157', [{ name: 'BPC-157' }]),
-  caseOnly: resolvePeptideName('ghk-cu', [{ name: 'GHK-CU' }]),
-  alias: resolvePeptideName('Mod GRF 1-29', [{ name: 'CJC-1295' }]),
-  libraryOnly: resolvePeptideName('mots-c', []),
-  unknown: resolvePeptideName('My Custom Blend', []),
+  spaced: canonicalPeptideName('bpc 157', [{ name: 'BPC-157' }]),
+  caseOnly: canonicalPeptideName('ghk-cu', [{ name: 'GHK-CU' }]),
+  alias: canonicalPeptideName('Mod GRF 1-29', [{ name: 'CJC-1295' }]),
+  libraryOnly: canonicalPeptideName('mots-c', []),
+  unknown: canonicalPeptideName('My Custom Blend', []),
 }));
-check("resolvePeptideName: 'bpc 157' → user's BPC-157", names.spaced === 'BPC-157', names.spaced);
-check("resolvePeptideName: case-only difference → user's name", names.caseOnly === 'GHK-CU', names.caseOnly);
-check("resolvePeptideName: library alias → user's name", names.alias === 'CJC-1295', names.alias);
-check('resolvePeptideName: not tracked → library name', names.libraryOnly === 'MOTS-C', names.libraryOnly);
-check('resolvePeptideName: unknown stays as typed', names.unknown === 'My Custom Blend');
+check("canonicalPeptideName: 'bpc 157' → user's BPC-157", names.spaced === 'BPC-157', names.spaced);
+check("canonicalPeptideName: case-only difference → user's name", names.caseOnly === 'GHK-CU', names.caseOnly);
+check("canonicalPeptideName: library alias → user's name", names.alias === 'CJC-1295', names.alias);
+check('canonicalPeptideName: not tracked → library name', names.libraryOnly === 'MOTS-C', names.libraryOnly);
+check('canonicalPeptideName: unknown stays as typed', names.unknown === 'My Custom Blend');
 const tplOk = await page.evaluate(() => STACK_TEMPLATES.every(t => t.items.every(i => PEPTIDE_LIBRARY.some(l => l.name === i.peptide))) && STACK_TEMPLATES.length >= 6);
 check('every template peptide exists in the library', tplOk);
 check('expandItemsClient matches the server contract', await page.evaluate(() =>
