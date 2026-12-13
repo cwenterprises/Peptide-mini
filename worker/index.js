@@ -602,7 +602,7 @@ async function logsList(request, env, origin) {
   const userId = await requireAuth(request, env);
   if (!userId) return err('unauthorized', 401, origin);
   const { results } = await env.DB.prepare(
-    'SELECT * FROM logs WHERE user_id = ? ORDER BY taken_at DESC LIMIT 200'
+    'SELECT * FROM logs WHERE user_id = ? ORDER BY taken_at DESC LIMIT 5000'
   ).bind(userId).all();
   return json(results, 200, origin);
 }

@@ -470,7 +470,7 @@
 })();
 // Version check — bust stale CDN cache; never interferes with /reset token links
 (function(){
-  const APP_VERSION = 'v20261114-vial-form-fix';
+  const APP_VERSION = 'v20261213-history-search';
   // Skip entirely on /reset so token query param is never dropped
   if (location.pathname === '/reset') return;
   const stored = sessionStorage.getItem('app_version');
@@ -4240,26 +4240,70 @@ function drawTopPeptidesChart(canvas) {
     ctx.fillText(String(count), padLeft + barW + 4, y + 14);
   });
 }
+// Every name the user has dosed or stocked — library peptides alone miss custom vial names
+// ("NPP", "Testosterone") and library entries added after the account was seeded.
+function historyPeptideNames() {
+  const { logs = [], peptides = [], vials = [] } = App.getData();
+  const names = new Set();
+  peptides.forEach(p => p.name && names.add(p.name));
+  vials.forEach(v => v.peptide && names.add(v.peptide));
+  logs.forEach(l => l.peptide && names.add(l.peptide));
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+// History tab filters (shared by the table and CSV export). Text search also matches the
+// library name/aliases of a logged compound, so "SHB" finds "Super Human Blend".
+function filterHistoryLogs() {
+  const { logs = [] } = App.getData();
+  const pepFilter  = document.getElementById('histPep')?.value  || '';
+  const fromFilter = document.getElementById('histFrom')?.value || '';
+  const toFilter   = document.getElementById('histTo')?.value   || '';
+  const txt        = (document.getElementById('histSearch')?.value || '').toLowerCase().trim();
+
+  let filtered = [...logs].sort((a,b) => (b.taken_at||'').localeCompare(a.taken_at||''));
+  if (pepFilter)  filtered = filtered.filter(l => l.peptide === pepFilter);
+  if (fromFilter) filtered = filtered.filter(l => takenYmd(l.taken_at) >= fromFilter);
+  if (toFilter)   filtered = filtered.filter(l => takenYmd(l.taken_at) <= toFilter);
+  if (txt) {
+    const aliasHit = new Map(); // peptide name -> library name/alias matches txt
+    const matchesAlias = name => {
+      if (!aliasHit.has(name)) {
+        const e = findLibraryEntry(name);
+        aliasHit.set(name, !!e && [e.name, ...(e.aliases || [])].some(k => k.toLowerCase().includes(txt)));
+      }
+      return aliasHit.get(name);
+    };
+    filtered = filtered.filter(l =>
+      (l.peptide||'').toLowerCase().includes(txt) ||
+      (l.notes||'').toLowerCase().includes(txt) ||
+      matchesAlias(l.peptide || ''));
+  }
+  return filtered;
+}
+
+const HISTORY_ROW_CAP = 500; // rows drawn per render; the count and CSV export cover all matches
+
 function renderHistory() {
-  const { logs, peptides } = App.getData();
-  const pepOpts = peptides.map(p => `<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('');
+  const { logs } = App.getData();
 
   // Read current filter values (preserve across re-renders)
   const pepFilter  = document.getElementById('histPep')?.value  || '';
   const fromFilter = document.getElementById('histFrom')?.value || '';
   const toFilter   = document.getElementById('histTo')?.value   || '';
-  const txtFilter  = document.getElementById('histSearch')?.value?.toLowerCase() || '';
+  const txtRaw     = document.getElementById('histSearch')?.value || '';
+  // The whole tab is rebuilt below, which would drop focus from the search box after
+  // every keystroke — remember it so typing can continue.
+  const searchEl   = document.getElementById('histSearch');
+  const searchFocused = !!searchEl && document.activeElement === searchEl;
+  const selStart = searchFocused ? searchEl.selectionStart : null;
+  const selEnd   = searchFocused ? searchEl.selectionEnd   : null;
 
-  // Apply filters client-side
-  let filtered = [...logs].sort((a,b) => (b.taken_at||'').localeCompare(a.taken_at||''));
-  if (pepFilter)  filtered = filtered.filter(l => l.peptide === pepFilter);
-  if (fromFilter) filtered = filtered.filter(l => takenYmd(l.taken_at) >= fromFilter);
-  if (toFilter)   filtered = filtered.filter(l => takenYmd(l.taken_at) <= toFilter);
-  if (txtFilter)  filtered = filtered.filter(l =>
-    (l.peptide||'').toLowerCase().includes(txtFilter) ||
-    (l.notes||'').toLowerCase().includes(txtFilter));
+  const pepOpts = historyPeptideNames().map(n =>
+    `<option value="${escHtml(n)}" ${n === pepFilter ? 'selected' : ''}>${escHtml(n)}</option>`).join('');
+  const filtered = filterHistoryLogs();
+  const shown = filtered.slice(0, HISTORY_ROW_CAP);
 
-  const rows = filtered.length ? filtered.map(l => {
+  const rows = shown.length ? shown.map(l => {
     const dt = new Date(l.taken_at);
     const dtStr = isNaN(dt) ? escHtml(l.taken_at||'') : escHtml(dt.toLocaleString([], {dateStyle:'short',timeStyle:'short'}));
     const mlIu = (l.volume_ml != null && l.iu != null)
@@ -4294,10 +4338,10 @@ function renderHistory() {
             To <input id="histTo" type="date" style="width:auto;" onchange="renderHistory()" value="${escHtml(toFilter)}">
           </label>
           <input id="histSearch" type="search" placeholder="Search peptide or notes…"
-            style="width:180px;" oninput="renderHistory()" value="${escHtml(txtFilter)}">
+            style="width:180px;" oninput="renderHistory()" value="${escHtml(txtRaw)}">
           <button class="btn btn-ghost btn-sm" onclick="clearHistoryFilters()">Clear</button>
           <button class="btn btn-ghost btn-sm" onclick="exportHistoryCSV()">Export CSV</button>
-          <span class="muted" style="font-size:12px;">${filtered.length} of ${logs.length}</span>
+          <span class="muted" style="font-size:12px;">${filtered.length} of ${logs.length}${filtered.length > shown.length ? ` · showing newest ${shown.length}` : ''}</span>
         </div>
       </div>
       <div class="glass" style="padding:0;overflow:auto;">
@@ -4311,8 +4355,10 @@ function renderHistory() {
       </div>
     </div>`;
 
-  // Restore filter values after re-render
-  if (pepFilter)  { const el = document.getElementById('histPep');  if (el) el.value = pepFilter; }
+  if (searchFocused) {
+    const el = document.getElementById('histSearch');
+    if (el) { el.focus(); try { el.setSelectionRange(selStart, selEnd); } catch {} }
+  }
 }
 
 function clearHistoryFilters() {
@@ -4373,19 +4419,7 @@ function cancelEditLog() {
 }
 
 function exportHistoryCSV() {
-  const { logs } = App.getData();
-  const pepFilter  = document.getElementById('histPep')?.value  || '';
-  const fromFilter = document.getElementById('histFrom')?.value || '';
-  const toFilter   = document.getElementById('histTo')?.value   || '';
-  const txtFilter  = document.getElementById('histSearch')?.value?.toLowerCase() || '';
-
-  let filtered = [...logs].sort((a,b) => (b.taken_at||'').localeCompare(a.taken_at||''));
-  if (pepFilter)  filtered = filtered.filter(l => l.peptide === pepFilter);
-  if (fromFilter) filtered = filtered.filter(l => takenYmd(l.taken_at) >= fromFilter);
-  if (toFilter)   filtered = filtered.filter(l => takenYmd(l.taken_at) <= toFilter);
-  if (txtFilter)  filtered = filtered.filter(l =>
-    (l.peptide||'').toLowerCase().includes(txtFilter) ||
-    (l.notes||'').toLowerCase().includes(txtFilter));
+  const filtered = filterHistoryLogs();
 
   const esc = s => { s = String(s ?? ''); return (s.includes(',') || s.includes('"') || s.includes('\n')) ? `"${s.replaceAll('"','""')}"` : s; };
   const keys = ['taken_at','peptide','dose_value','dose_unit','route','site','volume_ml','iu','notes'];
