@@ -210,7 +210,8 @@ const cronId = await page.evaluate(async () => {
 });
 const cronRes = await fetch('http://localhost:8791/__scheduled?cron=*/5+*+*+*+*');
 const cronStatus = await page.evaluate(async id => (await API.get('/export')).stacks.find(s => s.id === id)?.status, cronId);
-check('cron completes an expired stack', cronRes.status === 200 && cronStatus === 'completed', `${cronRes.status} ${cronStatus}`);
+check('cron completes an expired stack', cronRes.status === 200 && cronStatus === 'completed',
+  cronRes.status === 404 ? '404 from /__scheduled: start wrangler dev with --test-scheduled (see README)' : `${cronRes.status} ${cronStatus}`);
 
 // ── UI: Stacks tab list ───────────────────────────────────────────────────────
 await page.evaluate(async () => {

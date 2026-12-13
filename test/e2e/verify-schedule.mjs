@@ -35,6 +35,10 @@ const seeded = await page.evaluate(async () => {
   await App.loadAll();
   setSyringeType(100); setSyringeCapacity(1.0);
   const v = App.getData().vials.find(v => v.peptide === 'BPC-157');
+  // The server stamps created_at with the real date, but the checks below run at a fixed
+  // "now" (Nov 18). Pin the mixing date 6 days before it so the 28-day expiry (Dec 10)
+  // always lands before the runout, whatever day the suite runs.
+  if (v) v.created_at = new Date(2026, 10, 12, 9, 0).toISOString();
   return { planner: App.getData().planner.length, vialCreated: v?.created_at };
 });
 check('Seeded 5 planner rows + BPC vial', seeded.planner === 5 && !!seeded.vialCreated, JSON.stringify(seeded));

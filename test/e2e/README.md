@@ -1,9 +1,10 @@
 # E2E verification suites
 
-Playwright scripts run against a local `wrangler dev --port 8791 --local`.
+Playwright scripts run against a local `wrangler dev --port 8791 --local --test-scheduled`.
+`--test-scheduled` is required: verify-stacks fires the cron through `/__scheduled`, which 404s without it.
 
     scripts/reset-local-db.sh            # fresh local state: clears .wrangler/state, applies all migrations
-    npx wrangler dev --port 8791 --local # from the repo root, leave running
+    npx wrangler dev --port 8791 --local --test-scheduled # from the repo root, leave running
     cd test/e2e && npm i                 # once — Playwright pinned in package.json (uses the cached chromium)
     node verify-<suite>.mjs              # one suite
     npm test                             # every suite, stops at the first failure
